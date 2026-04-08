@@ -12,12 +12,26 @@
                     <p class="text-sm text-slate-500">Current status</p>
                     <p class="mt-1 text-lg font-semibold text-slate-900">{{ str($owner->processingAccount?->status ?? 'not_started')->headline() }}</p>
                     <p class="mt-2 text-sm text-slate-500">This page is wired to Payload's real embedded processing-account flow and expects live API credentials in your environment.</p>
+
+                    @if ($hasExistingPayloadAccount)
+                        <div class="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+                            <p class="font-semibold">Existing Payload account detected</p>
+                            <p class="mt-2">
+                                Payload's embedded processing-account plugin starts a new application. It does not reopen or prefill the existing
+                                account with ID <span class="font-mono">{{ $owner->processingAccount->payload_account_id }}</span>.
+                            </p>
+                            <p class="mt-2">
+                                Use <span class="font-semibold">Refresh status from Payload</span> to sync the current account. Starting the embedded flow again
+                                will create a brand new Payload application.
+                            </p>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="mt-6 flex flex-wrap gap-3">
                     <form method="POST" action="{{ route('processing.start') }}">
                         @csrf
-                        <x-primary-button>{{ $owner->processingAccount?->payload_account_id ? 'Re-open embedded onboarding' : 'Start embedded onboarding' }}</x-primary-button>
+                        <x-primary-button>{{ $hasExistingPayloadAccount ? 'Start new embedded onboarding' : 'Start embedded onboarding' }}</x-primary-button>
                     </form>
 
                     <form method="POST" action="{{ route('processing.sync') }}">
@@ -36,7 +50,9 @@
                         <div class="flex items-center justify-between gap-4">
                             <div>
                                 <p class="text-sm font-semibold uppercase tracking-[0.2em] text-cyan-800">Embedded Onboarding</p>
-                                <p class="mt-2 text-sm text-cyan-900">The Payload Processing Account component will render inline below.</p>
+                                <p class="mt-2 text-sm text-cyan-900">
+                                    The Payload Processing Account component will render inline below and starts a new application each time it is launched.
+                                </p>
                             </div>
                             <button id="payload-embed-launch" type="button" class="rounded-full bg-slate-900 px-4 py-2 text-sm font-semibold text-white">
                                 Launch embedded view
@@ -111,8 +127,7 @@
 
                         new window.Payload.ProcessingAccount({
                             client_key: @json($payloadClientKey),
-                            inline: true,
-                            container,
+                            inline: false
                         })
                             .on('loaded', function () {
                                 showMessage('Embedded Payload onboarding loaded.');

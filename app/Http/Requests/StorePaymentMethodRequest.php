@@ -3,7 +3,6 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
 
 class StorePaymentMethodRequest extends FormRequest
 {
@@ -23,11 +22,8 @@ class StorePaymentMethodRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['required', Rule::in(['card', 'bank_account'])],
+            'provider_reference' => ['required', 'string', 'max:255'],
             'label' => ['required', 'string', 'max:255'],
-            'brand' => ['nullable', 'string', 'max:255'],
-            'bank_name' => ['nullable', 'string', 'max:255'],
-            'last_four' => ['required', 'digits:4'],
             'is_default' => ['nullable', 'boolean'],
         ];
     }

@@ -33,16 +33,6 @@ class DatabaseSeeder extends Seeder
             $company = Company::create([
                 'name' => "Company {$index}",
                 'email' => "company{$index}@example.com",
-                'payload_customer_id' => "cmp_cus_seed_{$index}",
-                'payload_processing_account_id' => "cmp_acct_seed_{$index}",
-            ]);
-
-            $company->processingAccount()->create([
-                'provider' => 'payload',
-                'status' => $index === 3 ? ProcessingAccount::STATUS_PENDING : ProcessingAccount::STATUS_VERIFIED,
-                'payload_account_id' => "cmp_processing_{$index}",
-                'verified_at' => $index === 3 ? null : now(),
-                'details' => ['seeded' => true],
             ]);
 
             User::create([
@@ -61,22 +51,6 @@ class DatabaseSeeder extends Seeder
             $agent = Agent::create([
                 'name' => "Agent {$index}",
                 'email' => "agent{$index}@example.com",
-                'payload_customer_id' => "agt_cus_seed_{$index}",
-                'payload_processing_account_id' => "agt_acct_seed_{$index}",
-            ]);
-
-            $status = match (true) {
-                $index <= 5 => ProcessingAccount::STATUS_VERIFIED,
-                $index <= 8 => ProcessingAccount::STATUS_PENDING,
-                default => ProcessingAccount::STATUS_INCOMPLETE,
-            };
-
-            $agent->processingAccount()->create([
-                'provider' => 'payload',
-                'status' => $status,
-                'payload_account_id' => "agt_processing_{$index}",
-                'verified_at' => $status === ProcessingAccount::STATUS_VERIFIED ? now() : null,
-                'details' => ['seeded' => true],
             ]);
 
             User::create([

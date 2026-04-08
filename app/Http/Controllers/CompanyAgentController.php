@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreAgentRequest;
 use App\Models\Agent;
-use App\Models\ProcessingAccount;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,15 +25,7 @@ class CompanyAgentController extends Controller
     public function store(StoreAgentRequest $request): RedirectResponse
     {
         $company = $request->user()->company;
-        $agent = Agent::create($request->validated() + [
-            'payload_customer_id' => 'agt_cus_demo_'.str()->lower(str()->random(8)),
-        ]);
-
-        $agent->processingAccount()->create([
-            'provider' => 'payload',
-            'status' => ProcessingAccount::STATUS_INCOMPLETE,
-            'details' => ['mode' => 'demo'],
-        ]);
+        $agent = Agent::create($request->validated());
 
         User::create([
             'name' => $agent->name,

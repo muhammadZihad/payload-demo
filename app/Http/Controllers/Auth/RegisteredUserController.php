@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Agent;
 use App\Models\Company;
-use App\Models\ProcessingAccount;
 use App\Models\User;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
@@ -43,13 +42,6 @@ class RegisteredUserController extends Controller
                 $company = Company::create([
                     'name' => $request->string('organization_name')->toString(),
                     'email' => $request->string('email')->toString(),
-                    'payload_customer_id' => 'cmp_cus_demo_'.str()->lower(str()->random(8)),
-                ]);
-
-                $company->processingAccount()->create([
-                    'provider' => 'payload',
-                    'status' => ProcessingAccount::STATUS_NOT_STARTED,
-                    'details' => ['mode' => 'demo'],
                 ]);
 
                 return User::create([
@@ -64,13 +56,6 @@ class RegisteredUserController extends Controller
             $agent = Agent::create([
                 'name' => $request->string('organization_name')->toString(),
                 'email' => $request->string('email')->toString(),
-                'payload_customer_id' => 'agt_cus_demo_'.str()->lower(str()->random(8)),
-            ]);
-
-            $agent->processingAccount()->create([
-                'provider' => 'payload',
-                'status' => ProcessingAccount::STATUS_NOT_STARTED,
-                'details' => ['mode' => 'demo'],
             ]);
 
             return User::create([

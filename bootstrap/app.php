@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureActorType;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -12,7 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
-            'actor' => \App\Http\Middleware\EnsureActorType::class,
+            'actor' => EnsureActorType::class,
+        ]);
+
+        $middleware->preventRequestForgery([
+            'webhooks/payload',
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

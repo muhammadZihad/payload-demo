@@ -2,18 +2,16 @@
 
 namespace App\Services;
 
+use App\Exceptions\PayloadApiException;
 use App\Models\Agent;
 use App\Models\Company;
 use App\Models\ProcessingAccount;
-use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Arr;
 use RuntimeException;
 
 class ProcessingAccountService
 {
-    public function __construct(private readonly HttpFactory $http)
-    {
-    }
+    public function __construct(private readonly PayloadApiService $payload) {}
 
     public function begin(Company|Agent $accountable): ProcessingAccount
     {
@@ -37,13 +35,6 @@ class ProcessingAccountService
             'status' => ProcessingAccount::STATUS_NOT_STARTED,
         ]);
 
-        $response = $this->client()->post('/access_tokens', [
-            'type' => 'client',
-            'intent' => [
-                'type' => 'processing_account_plugin',
-            ],
-        ])->throw()->json();
-
         $processingAccount->forceFill([
             'status' => ProcessingAccount::STATUS_INCOMPLETE,
             'onboarding_url' => '#payload-processing-account-embed',
@@ -52,7 +43,9 @@ class ProcessingAccountService
             ]),
         ])->save();
 
-        return Arr::get($response, 'id') ?? Arr::get($response, 'client_token') ?? throw new RuntimeException('Payload did not return a client token.');
+        return $this->payload->createClientToken([
+            'type' => 'processing_account_plugin',
+        ]);
     }
 
     public function complete(Company|Agent $accountable, string $payloadAccountId): ProcessingAccount
@@ -76,10 +69,23 @@ class ProcessingAccountService
             throw new RuntimeException('No Payload processing account ID is available yet. Start onboarding first.');
         }
 
-        $response = $this->client()
-            ->get('/processing_accounts/'.$processingAccount->payload_account_id)
-            ->throw()
-            ->json();
+        if ($this->shouldUseLocalSync($processingAccount)) {
+            $processingAccount->fill([
+                'verified_at' => $processingAccount->status === ProcessingAccount::STATUS_VERIFIED ? ($processingAccount->verified_at ?? now()) : null,
+                'details' => array_merge($processingAccount->details ?? [], [
+                    'last_synced_at' => now()->toIso8601String(),
+                    'sync_source' => 'local_demo_data',
+                ]),
+            ])->save();
+
+            return $processingAccount->fresh();
+        }
+
+        try {
+            $response = $this->payload->getProcessingAccount($processingAccount->payload_account_id);
+        } catch (PayloadApiException $exception) {
+            throw new RuntimeException($this->payloadSyncErrorMessage($exception, $processingAccount));
+        }
 
         $status = $this->mapPayloadStatus((string) (Arr::get($response, 'status') ?? Arr::get($response, 'data.status') ?? 'incomplete'));
         $verifiedAt = $status === ProcessingAccount::STATUS_VERIFIED ? now() : null;
@@ -96,21 +102,6 @@ class ProcessingAccountService
         return $processingAccount->fresh();
     }
 
-    private function client()
-    {
-        $secretKey = config('payload.secret_key');
-
-        if (blank($secretKey)) {
-            throw new RuntimeException('PAYLOAD_SECRET_KEY is missing. Configure your real Payload credentials in .env.');
-        }
-
-        return $this->http
-            ->baseUrl((string) config('payload.base_url'))
-            ->withBasicAuth((string) $secretKey, '')
-            ->acceptJson()
-            ->asJson();
-    }
-
     private function mapPayloadStatus(string $payloadStatus): string
     {
         return match ($payloadStatus) {
@@ -119,5 +110,31 @@ class ProcessingAccountService
             'restricted', 'rejected', 'disabled' => ProcessingAccount::STATUS_RESTRICTED,
             default => ProcessingAccount::STATUS_INCOMPLETE,
         };
+    }
+
+    private function shouldUseLocalSync(ProcessingAccount $processingAccount): bool
+    {
+        return (bool) Arr::get($processingAccount->details ?? [], 'seeded')
+            || (
+                config('payload.mode') === 'demo'
+                && preg_match('/^(cmp|agt)_processing_/', (string) $processingAccount->payload_account_id) === 1
+            );
+    }
+
+    private function payloadSyncErrorMessage(PayloadApiException $exception, ProcessingAccount $processingAccount): string
+    {
+        $status = $exception->statusCode();
+
+        if (in_array($status, [400, 404], true)) {
+            return "Payload could not find processing account [{$processingAccount->payload_account_id}]. Re-run onboarding to connect a valid account.";
+        }
+
+        $message = Arr::get($exception->details(), 'error_description')
+            ?? Arr::get($exception->details(), 'message')
+            ?? $exception->getMessage();
+
+        return $message
+            ? "Payload sync failed: {$message}"
+            : 'Payload sync failed. Please try again in a moment.';
     }
 }

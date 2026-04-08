@@ -1,5 +1,12 @@
 <?php
 
+$plaidEnvironment = env('PLAID_ENV', 'sandbox');
+$plaidBaseUrl = match ($plaidEnvironment) {
+    'production' => 'https://production.plaid.com',
+    'development' => 'https://development.plaid.com',
+    default => 'https://sandbox.plaid.com',
+};
+
 return [
 
     /*
@@ -35,4 +42,10 @@ return [
         ],
     ],
 
+    'plaid' => [
+        'environment' => $plaidEnvironment,
+        'client_id' => env('PLAID_CLIENT_ID'),
+        'secret' => env('PLAID_SECRET'),
+        'base_url' => env('PLAID_BASE_URL', $plaidBaseUrl),
+    ],
 ];

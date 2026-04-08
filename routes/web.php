@@ -6,6 +6,7 @@ use App\Http\Controllers\CompanyBillController;
 use App\Http\Controllers\CompanyDashboardController;
 use App\Http\Controllers\CompanyInvoiceController;
 use App\Http\Controllers\CompanyPaymentMethodController;
+use App\Http\Controllers\PayloadWebhookController;
 use App\Http\Controllers\ProcessingAccountController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicInvoiceController;
@@ -36,6 +37,7 @@ Route::middleware(['auth', 'actor:company'])->prefix('company')->name('company.'
     Route::resource('invoices', CompanyInvoiceController::class)->only(['index', 'create', 'store', 'show']);
     Route::resource('bills', CompanyBillController::class)->only(['index', 'create', 'store', 'show']);
     Route::post('bills/{bill}/pay', [CompanyBillController::class, 'pay'])->name('bills.pay');
+    Route::post('payment-methods/token', [CompanyPaymentMethodController::class, 'token'])->name('payment-methods.token');
     Route::resource('payment-methods', CompanyPaymentMethodController::class)->only(['index', 'store', 'update', 'destroy']);
 });
 
@@ -44,7 +46,10 @@ Route::middleware(['auth', 'actor:agent'])->prefix('agent')->name('agent.')->gro
 });
 
 Route::get('/pay/invoices/{token}', [PublicInvoiceController::class, 'show'])->name('invoices.public.show');
+Route::get('/pay/invoices/{token}/payload/card-token', [PublicInvoiceController::class, 'payloadCardToken'])->name('invoices.public.payload.card-token');
+Route::get('/pay/invoices/{token}/plaid/link-token', [PublicInvoiceController::class, 'plaidLinkToken'])->name('invoices.public.plaid.link-token');
 Route::post('/pay/invoices/{token}', [PublicInvoiceController::class, 'pay'])->name('invoices.public.pay');
 Route::get('/pay/invoices/{token}/result', [PublicInvoiceController::class, 'result'])->name('invoices.public.result');
+Route::post('/webhooks/payload', PayloadWebhookController::class)->name('webhooks.payload');
 
 require __DIR__.'/auth.php';

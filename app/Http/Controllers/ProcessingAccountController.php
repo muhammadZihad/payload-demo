@@ -11,9 +11,7 @@ use RuntimeException;
 
 class ProcessingAccountController extends Controller
 {
-    public function __construct(private readonly ProcessingAccountService $processingAccounts)
-    {
-    }
+    public function __construct(private readonly ProcessingAccountService $processingAccounts) {}
 
     public function show(Request $request): View
     {
@@ -26,6 +24,7 @@ class ProcessingAccountController extends Controller
             'payloadClientKey' => config('payload.client_key'),
             'payloadConfigured' => filled(config('payload.secret_key')),
             'autostart' => $request->boolean('autostart'),
+            'hasExistingPayloadAccount' => filled($owner->processingAccount?->payload_account_id),
         ]);
     }
 
@@ -37,7 +36,7 @@ class ProcessingAccountController extends Controller
 
         return redirect()
             ->route('processing.show', ['autostart' => 1])
-            ->with('status', 'Opening embedded Payload onboarding.');
+            ->with('status', 'Opening a new embedded Payload onboarding application.');
     }
 
     public function sync(Request $request): RedirectResponse
