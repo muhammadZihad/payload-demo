@@ -15,6 +15,7 @@ class PublicInvoicePaymentService
         private readonly PayloadApiService $payload,
         private readonly PlaidService $plaid,
         private readonly FeeCalculationService $fees,
+        private readonly PayloadSettlementService $settlements,
     ) {
     }
 
@@ -30,19 +31,22 @@ class PublicInvoicePaymentService
             throw new RuntimeException('This invoice is not payable anymore.');
         }
 
-        $processingAccountId = $invoice->company->processingAccount?->payload_account_id;
+        $recipientProcessingAccountId = $invoice->company->processingAccount?->payload_account_id;
 
-        if (blank($processingAccountId)) {
+        if (blank($recipientProcessingAccountId)) {
             throw new RuntimeException('This company does not have a live Payload processing account yet.');
         }
 
         $feeBreakdown = $this->fees->forAmount((float) $invoice->total_amount);
+        $chargeProcessingAccountId = $this->masterProcessingAccountId();
 
         try {
-            $transaction = $this->resolveTransaction($invoice, $paymentDetails, $processingAccountId);
+            $transaction = $this->resolveTransaction($invoice, $paymentDetails, $chargeProcessingAccountId);
         } catch (PayloadApiException $exception) {
             throw new RuntimeException($this->payloadErrorMessage($exception));
         }
+
+        $resolvedChargeProcessingAccountId = (string) Arr::get($transaction, 'processing_id', $chargeProcessingAccountId);
 
         $payment = $invoice->payments()->create([
             'company_id' => $invoice->company_id,
@@ -62,11 +66,15 @@ class PublicInvoicePaymentService
                 'payload_status_reason' => Arr::get($transaction, 'status_reason'),
                 'payload_transaction' => $transaction,
                 'payment_summary' => $this->paymentSummary($transaction, $paymentDetails),
+                'charge_processing_account_id' => $resolvedChargeProcessingAccountId,
+                'recipient_processing_account_id' => $recipientProcessingAccountId,
             ],
             'processed_at' => Arr::has($transaction, 'processed_date') ? now() : null,
         ]);
 
         if ($payment->status === Payment::STATUS_SUCCEEDED) {
+            $payment = $this->settlements->settle($payment);
+
             $invoice->update([
                 'status' => Invoice::STATUS_PAID,
                 'payload_fee_amount' => $payment->payload_fee_amount,
@@ -97,9 +105,7 @@ class PublicInvoicePaymentService
             throw new RuntimeException('This payment link is no longer active.');
         }
 
-        $processingAccountId = $invoice->company->processingAccount?->payload_account_id;
-
-        if (blank($processingAccountId)) {
+        if (blank($invoice->company->processingAccount?->payload_account_id)) {
             throw new RuntimeException('This company does not have a live Payload processing account yet.');
         }
 
@@ -108,7 +114,7 @@ class PublicInvoicePaymentService
                 'payment' => [
                     'amount' => (float) $invoice->total_amount,
                     'description' => "Invoice {$invoice->number}: {$invoice->title}",
-                    'processing_id' => $processingAccountId,
+                    'processing_id' => (string) $invoice->company->processingAccount?->payload_account_id,
                 ],
             ],
         ]);
@@ -241,5 +247,16 @@ class PublicInvoicePaymentService
     private function mapPlaidAccountType(string $subtype): string
     {
         return $subtype === 'savings' ? 'savings' : 'checking';
+    }
+
+    private function masterProcessingAccountId(): string
+    {
+        $processingAccountId = (string) config('payload.master_processing_account_id');
+
+        if (blank($processingAccountId)) {
+            throw new RuntimeException('PAYLOAD_MASTER_PROCESSING_ACCOUNT_ID is missing. Configure the master Payload processing account before accepting payments.');
+        }
+
+        return $processingAccountId;
     }
 }

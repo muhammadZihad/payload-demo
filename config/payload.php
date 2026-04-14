@@ -14,6 +14,7 @@ return [
         : env('PAYLOAD_LIVE_SECRET_KEY', env('PAYLOAD_SECRET_KEY')),
     'base_url' => env('PAYLOAD_BASE_URL', 'https://api.payload.com'),
     'webhook_url' => env('PAYLOAD_WEBHOOK_URL'),
+    'master_processing_account_id' => env('PAYLOAD_MASTER_PROCESSING_ACCOUNT_ID'),
     'webhook_triggers' => [
         'processing_status',
         'payment',

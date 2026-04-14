@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\ProcessingAccount;
 use App\Models\WebhookEvent;
@@ -11,7 +12,10 @@ use RuntimeException;
 
 class PayloadWebhookService
 {
-    public function __construct(private readonly PayloadApiService $payload) {}
+    public function __construct(
+        private readonly PayloadApiService $payload,
+        private readonly PayloadSettlementService $settlements,
+    ) {}
 
     public function ingest(array $payload): WebhookEvent
     {
@@ -130,6 +134,15 @@ class PayloadWebhookService
             ]),
             'processed_at' => Arr::get($transaction, 'processed_date') ? now() : $payment->processed_at,
         ]);
+
+        $payment = $payment->fresh();
+
+        if ($payment->status === Payment::STATUS_SUCCEEDED) {
+            $payment = $this->settlements->settle($payment);
+            $this->markPaymentableAsPaid($payment);
+        } elseif ($payment->status === Payment::STATUS_FAILED) {
+            $this->markPaymentableAsFailed($payment);
+        }
     }
 
     private function handleRefund(array $transaction): void
@@ -172,5 +185,43 @@ class PayloadWebhookService
             'declined', 'rejected', 'voided' => Payment::STATUS_FAILED,
             default => Payment::STATUS_PENDING,
         };
+    }
+
+    private function markPaymentableAsPaid(Payment $payment): void
+    {
+        $paymentable = $payment->paymentable;
+
+        if (! $paymentable || ! method_exists($paymentable, 'update')) {
+            return;
+        }
+
+        if (! $paymentable instanceof Invoice) {
+            return;
+        }
+
+        $paymentable->update([
+            'status' => Invoice::STATUS_PAID,
+            'payload_fee_amount' => $payment->payload_fee_amount,
+            'platform_fee_amount' => $payment->platform_fee_amount,
+            'net_amount' => $payment->net_amount_to_receiver,
+            'paid_at' => $paymentable->paid_at ?? now(),
+        ]);
+    }
+
+    private function markPaymentableAsFailed(Payment $payment): void
+    {
+        $paymentable = $payment->paymentable;
+
+        if (! $paymentable || ! method_exists($paymentable, 'update')) {
+            return;
+        }
+
+        if (! $paymentable instanceof Invoice) {
+            return;
+        }
+
+        $paymentable->update([
+            'status' => Invoice::STATUS_FAILED,
+        ]);
     }
 }

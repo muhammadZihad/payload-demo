@@ -8,7 +8,7 @@
         <script src="https://payload.com/Payload.js"></script>
         <style>
             [x-cloak] { display: none !important; }
-            .payload-public-secure-field {
+            .payload-secure-field {
                 min-height: 3.5rem;
                 border: 1px solid rgb(226 232 240);
                 border-radius: 1rem;
@@ -18,7 +18,7 @@
                 align-items: center;
                 overflow: hidden;
             }
-            .payload-public-secure-field iframe {
+            .payload-secure-field iframe {
                 width: 100% !important;
                 min-height: 1.5rem !important;
             }
@@ -121,14 +121,23 @@
 
                             <div x-show="paymentChannel === 'card'" x-cloak class="space-y-4 rounded-3xl bg-slate-50 p-5">
                                 <div id="payload-card-status" class="hidden rounded-2xl p-4 text-sm"></div>
-                                <div>
-                                    <label class="text-sm font-medium text-slate-700">Card details</label>
-                                    <div class="payload-public-secure-field mt-1" pl-input="card"></div>
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label class="text-sm font-medium text-slate-700">Card number</label>
+                                        <div class="payload-secure-field mt-1" pl-input="card_number"></div>
+                                    </div>
+                                    <div>
+                                        <label class="text-sm font-medium text-slate-700">Expiry</label>
+                                        <div class="payload-secure-field mt-1" pl-input="expiry"></div>
+                                    </div>
                                 </div>
-                                <button id="payload-card-secure-submit" type="submit" class="hidden">Secure submit</button>
-                                @error('pl_transaction_id')
-                                    <p class="text-sm text-rose-600">{{ $message }}</p>
-                                @enderror
+                                <div class="grid gap-4 sm:grid-cols-2">
+                                    <div>
+                                        <label class="text-sm font-medium text-slate-700">CVC</label>
+                                        <div class="payload-secure-field mt-1" pl-input="card_code"></div>
+                                    </div>
+                                    <div></div>
+                                </div>
                                 <div>
                                     <label for="billing_postal_code" class="text-sm font-medium text-slate-700">Billing postal code</label>
                                     <input id="billing_postal_code" name="billing_postal_code" type="text" autocomplete="postal-code" value="{{ old('billing_postal_code') }}" class="mt-1 block w-full rounded-2xl border-slate-200 shadow-sm focus:border-slate-400 focus:ring-slate-400">
@@ -136,6 +145,10 @@
                                         <p class="mt-1 text-sm text-rose-600">{{ $message }}</p>
                                     @enderror
                                 </div>
+                                <button id="payload-card-secure-submit" type="submit" class="hidden">Secure submit</button>
+                                @error('pl_transaction_id')
+                                    <p class="text-sm text-rose-600">{{ $message }}</p>
+                                @enderror
                             </div>
 
                             <div x-show="paymentChannel === 'bank_account'" x-cloak class="space-y-4 rounded-3xl bg-slate-50 p-5">
@@ -262,7 +275,7 @@
                                         : 'Payment submitted. Waiting for processor confirmation...',
                                     tone
                                 );
-                                this.$root.querySelector('form[method="POST"]')?.submit();
+                                document.getElementById('public-invoice-payment-form')?.submit();
                             };
 
                             payloadForm.on('authorized', (event) => handleCardSuccess(event, 'warning'));

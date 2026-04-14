@@ -18,6 +18,13 @@ class PublicInvoicePaymentTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config()->set('payload.master_processing_account_id', 'acct_master_payload_123');
+    }
+
     public function test_card_payment_requires_card_fields(): void
     {
         $invoice = $this->createPayableInvoice();
@@ -44,9 +51,10 @@ class PublicInvoicePaymentTest extends TestCase
                 ->once()
                 ->withArgs(function (array $attributes): bool {
                     return $attributes['type'] === 'payment'
-                        && $attributes['processing_id'] === 'acct_live_company_123'
+                        && $attributes['processing_id'] === 'acct_master_payload_123'
                         && $attributes['payment_method']->type === 'card'
                         && $attributes['payment_method']->card['card_number'] === '4242424242424242'
+                        && $attributes['payment_method']->card['expiry'] === '12/30'
                         && $attributes['payment_method']->billing_address['postal_code'] === '10001';
                 })
                 ->andReturn([
@@ -60,6 +68,35 @@ class PublicInvoicePaymentTest extends TestCase
                             'last_four' => '4242',
                         ],
                     ],
+                ])
+                ->ordered();
+
+            $mock->shouldReceive('getProcessingAccount')
+                ->once()
+                ->with('acct_live_company_123')
+                ->andReturn([
+                    'payment_methods' => [
+                        [
+                            'id' => 'pm_company_credit_123',
+                            'status' => 'active',
+                            'transfer_type' => 'receive-only',
+                            'default_credit_method' => true,
+                        ],
+                    ],
+                ])
+                ->ordered();
+
+            $mock->shouldReceive('createTransaction')
+                ->once()
+                ->withArgs(function (array $attributes): bool {
+                    return $attributes['type'] === 'credit'
+                        && $attributes['processing_id'] === 'acct_master_payload_123'
+                        && $attributes['payment_method_id'] === 'pm_company_credit_123'
+                        && $attributes['amount'] === 95.8;
+                })
+                ->andReturn([
+                    'id' => 'trn_settlement_123',
+                    'status' => 'processed',
                 ]);
         });
 
@@ -68,7 +105,7 @@ class PublicInvoicePaymentTest extends TestCase
             'account_holder_name' => 'Alex Doe',
             'payer_email' => 'alex@example.com',
             'card_number' => '4242 4242 4242 4242',
-            'card_expiry' => '12/30',
+            'card_expiry' => '12/2030',
             'card_cvc' => '123',
             'billing_postal_code' => '10001',
         ]);
@@ -84,6 +121,9 @@ class PublicInvoicePaymentTest extends TestCase
         $this->assertSame('card', $payment->payment_channel);
         $this->assertSame('txn_card_123', $payment->external_id);
         $this->assertSame('4242', data_get($payment->metadata, 'payment_summary.last_four'));
+        $this->assertSame('acct_master_payload_123', data_get($payment->metadata, 'charge_processing_account_id'));
+        $this->assertSame('acct_live_company_123', data_get($payment->metadata, 'recipient_processing_account_id'));
+        $this->assertSame('trn_settlement_123', data_get($payment->metadata, 'settlement.transfer_id'));
     }
 
     public function test_authorized_card_payment_stays_pending_until_payload_processes_it(): void
@@ -93,6 +133,7 @@ class PublicInvoicePaymentTest extends TestCase
         $this->mock(PayloadApiService::class, function (MockInterface $mock): void {
             $mock->shouldReceive('createTransaction')
                 ->once()
+                ->withArgs(fn (array $attributes): bool => $attributes['processing_id'] === 'acct_master_payload_123')
                 ->andReturn([
                     'id' => 'txn_card_auth_123',
                     'status' => 'authorized',
@@ -189,7 +230,8 @@ class PublicInvoicePaymentTest extends TestCase
             $mock->shouldReceive('createTransaction')
                 ->once()
                 ->withArgs(function (array $attributes): bool {
-                    return $attributes['payment_method']->type === 'bank_account'
+                    return $attributes['processing_id'] === 'acct_master_payload_123'
+                        && $attributes['payment_method']->type === 'bank_account'
                         && $attributes['payment_method']->bank_account['routing_number'] === '036001808'
                         && $attributes['payment_method']->bank_account['account_number'] === '1234567890'
                         && $attributes['payment_method']->bank_account['account_type'] === 'checking'
@@ -206,6 +248,35 @@ class PublicInvoicePaymentTest extends TestCase
                             'account_type' => 'checking',
                         ],
                     ],
+                ])
+                ->ordered();
+
+            $mock->shouldReceive('getProcessingAccount')
+                ->once()
+                ->with('acct_live_company_123')
+                ->andReturn([
+                    'payment_methods' => [
+                        [
+                            'id' => 'pm_company_credit_123',
+                            'status' => 'active',
+                            'transfer_type' => 'receive-only',
+                            'default_credit_method' => true,
+                        ],
+                    ],
+                ])
+                ->ordered();
+
+            $mock->shouldReceive('createTransaction')
+                ->once()
+                ->withArgs(function (array $attributes): bool {
+                    return $attributes['type'] === 'credit'
+                        && $attributes['processing_id'] === 'acct_master_payload_123'
+                        && $attributes['payment_method_id'] === 'pm_company_credit_123'
+                        && $attributes['amount'] === 95.8;
+                })
+                ->andReturn([
+                    'id' => 'trn_settlement_bank_123',
+                    'status' => 'processed',
                 ]);
         });
 
@@ -227,6 +298,99 @@ class PublicInvoicePaymentTest extends TestCase
         $this->assertSame(Payment::STATUS_SUCCEEDED, $payment->status);
         $this->assertSame('bank_account', $payment->payment_channel);
         $this->assertSame('7890', data_get($payment->metadata, 'payment_summary.last_four'));
+        $this->assertSame('trn_settlement_bank_123', data_get($payment->metadata, 'settlement.transfer_id'));
+    }
+
+    public function test_it_settles_a_pending_bank_payment_when_the_processed_webhook_arrives(): void
+    {
+        $invoice = $this->createPayableInvoice();
+
+        $payment = $invoice->payments()->create([
+            'company_id' => $invoice->company_id,
+            'agent_id' => $invoice->agent_id,
+            'kind' => Payment::KIND_INVOICE,
+            'status' => Payment::STATUS_PENDING,
+            'payment_channel' => 'bank_account',
+            'external_id' => 'txn_bank_pending_123',
+            'gross_amount' => 100,
+            'platform_fee_amount' => 1,
+            'payload_fee_amount' => 0,
+            'net_amount_to_receiver' => 95.8,
+            'metadata' => [
+                'recipient_processing_account_id' => 'acct_live_company_123',
+                'charge_processing_account_id' => 'acct_master_payload_123',
+            ],
+        ]);
+
+        $this->mock(PayloadApiService::class, function (MockInterface $mock): void {
+            $mock->shouldReceive('getTransaction')
+                ->once()
+                ->with('txn_bank_pending_123')
+                ->andReturn([
+                    'id' => 'txn_bank_pending_123',
+                    'type' => 'payment',
+                    'status' => 'processed',
+                    'fee' => 1.15,
+                    'processed_date' => now()->toIso8601String(),
+                    'payment_method' => [
+                        'type' => 'bank_account',
+                        'bank_account' => [
+                            'last_four' => '7890',
+                            'account_type' => 'checking',
+                        ],
+                    ],
+                ])
+                ->ordered();
+
+            $mock->shouldReceive('getProcessingAccount')
+                ->once()
+                ->with('acct_live_company_123')
+                ->andReturn([
+                    'payment_methods' => [
+                        [
+                            'id' => 'pm_company_credit_123',
+                            'status' => 'active',
+                            'transfer_type' => 'receive-only',
+                            'default_credit_method' => true,
+                        ],
+                    ],
+                ])
+                ->ordered();
+
+            $mock->shouldReceive('createTransaction')
+                ->once()
+                ->withArgs(function (array $attributes): bool {
+                    return $attributes['type'] === 'credit'
+                        && $attributes['processing_id'] === 'acct_master_payload_123'
+                        && $attributes['payment_method_id'] === 'pm_company_credit_123'
+                        && $attributes['amount'] === 95.8;
+                })
+                ->andReturn([
+                    'id' => 'trn_settlement_webhook_123',
+                    'status' => 'processed',
+                ]);
+        });
+
+        $response = $this->postJson(route('webhooks.payload'), [
+            'trigger' => 'processed',
+            'triggered_on' => [
+                'id' => $payment->external_id,
+                'object' => 'transaction',
+            ],
+        ]);
+
+        $response->assertOk()->assertJson([
+            'ok' => true,
+            'status' => 'handled',
+        ]);
+
+        $invoice->refresh();
+        $payment->refresh();
+
+        $this->assertSame(Payment::STATUS_SUCCEEDED, $payment->status);
+        $this->assertSame('trn_settlement_webhook_123', data_get($payment->metadata, 'settlement.transfer_id'));
+        $this->assertSame(Invoice::STATUS_PAID, $invoice->status);
+        $this->assertNotNull($invoice->paid_at);
     }
 
     private function createPayableInvoice(): Invoice

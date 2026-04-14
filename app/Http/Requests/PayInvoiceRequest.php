@@ -30,7 +30,7 @@ class PayInvoiceRequest extends FormRequest
             'pl_transaction_id' => ['nullable', 'string', 'max:255'],
             'billing_postal_code' => ['nullable', 'string', 'max:20'],
             'card_number' => ['nullable', 'string', 'max:25'],
-            'card_expiry' => ['nullable', 'regex:/^(0[1-9]|1[0-2])\/\d{2}$/'],
+            'card_expiry' => ['nullable', 'regex:/^(0[1-9]|1[0-2])\/(\d{2}|\d{4})$/'],
             'card_cvc' => ['nullable', 'digits_between:3,4'],
             'plaid_public_token' => ['required_if:payment_channel,bank_account', 'nullable', 'string', 'max:255'],
             'plaid_account_id' => ['required_if:payment_channel,bank_account', 'nullable', 'string', 'max:255'],
@@ -67,8 +67,15 @@ class PayInvoiceRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $cardExpiry = trim((string) $this->input('card_expiry'));
+
+        if (preg_match('/^(0[1-9]|1[0-2])\/(\d{4})$/', $cardExpiry, $matches) === 1) {
+            $cardExpiry = $matches[1].'/'.substr($matches[2], -2);
+        }
+
         $this->merge([
             'card_number' => preg_replace('/\s+/', '', (string) $this->input('card_number')),
+            'card_expiry' => $cardExpiry,
             'card_cvc' => preg_replace('/\D+/', '', (string) $this->input('card_cvc')),
             'account_holder_name' => trim((string) $this->input('account_holder_name')),
             'payer_email' => trim((string) $this->input('payer_email')),
