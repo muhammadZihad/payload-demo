@@ -3,5 +3,10 @@
     "atlassian-mcp",
     "github-mcp",
     "gitnexus"
-  ]
+  ],
+  "permissions": {
+    "allow": [
+      "mcp__gitnexus__query"
+    ]
+  }
 }
