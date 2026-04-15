@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Bill;
 use App\Models\Invoice;
 use App\Models\Payment;
 use App\Models\ProcessingAccount;
@@ -462,36 +463,63 @@ class PayloadWebhookService
             return;
         }
 
-        if (! $paymentable instanceof Invoice) {
-            Log::info('[Webhook:Step7] Paymentable is not an invoice — skipping paid status update', [
+        if ($paymentable instanceof Invoice) {
+            Log::info('[Webhook:Step7] Marking invoice as paid', [
                 'payment_id' => $payment->id,
-                'paymentable_type' => get_class($paymentable),
+                'invoice_id' => $paymentable->id,
+                'invoice_number' => $paymentable->number,
+                'payload_fee_amount' => $payment->payload_fee_amount,
+                'platform_fee_amount' => $payment->platform_fee_amount,
+                'net_amount_to_receiver' => $payment->net_amount_to_receiver,
+            ]);
+
+            $paymentable->update([
+                'status' => Invoice::STATUS_PAID,
+                'payload_fee_amount' => $payment->payload_fee_amount,
+                'platform_fee_amount' => $payment->platform_fee_amount,
+                'net_amount' => $payment->net_amount_to_receiver,
+                'paid_at' => $paymentable->paid_at ?? now(),
+            ]);
+
+            Log::info('[Webhook:Step7] Invoice marked as paid', [
+                'payment_id' => $payment->id,
+                'invoice_id' => $paymentable->id,
+                'invoice_status' => Invoice::STATUS_PAID,
             ]);
 
             return;
         }
 
-        Log::info('[Webhook:Step7] Marking invoice as paid', [
-            'payment_id' => $payment->id,
-            'invoice_id' => $paymentable->id,
-            'invoice_number' => $paymentable->number,
-            'payload_fee_amount' => $payment->payload_fee_amount,
-            'platform_fee_amount' => $payment->platform_fee_amount,
-            'net_amount_to_receiver' => $payment->net_amount_to_receiver,
-        ]);
+        if ($paymentable instanceof Bill) {
+            Log::info('[Webhook:Step7] Marking bill as paid', [
+                'payment_id' => $payment->id,
+                'bill_id' => $paymentable->id,
+                'bill_number' => $paymentable->number,
+                'payload_fee_amount' => $payment->payload_fee_amount,
+                'platform_fee_amount' => $payment->platform_fee_amount,
+                'net_amount_to_receiver' => $payment->net_amount_to_receiver,
+            ]);
 
-        $paymentable->update([
-            'status' => Invoice::STATUS_PAID,
-            'payload_fee_amount' => $payment->payload_fee_amount,
-            'platform_fee_amount' => $payment->platform_fee_amount,
-            'net_amount' => $payment->net_amount_to_receiver,
-            'paid_at' => $paymentable->paid_at ?? now(),
-        ]);
+            $paymentable->update([
+                'status' => Bill::STATUS_PAID,
+                'payload_fee_amount' => $payment->payload_fee_amount,
+                'platform_fee_amount' => $payment->platform_fee_amount,
+                'net_amount' => $payment->net_amount_to_receiver,
+                'paid_at' => $paymentable->paid_at ?? now(),
+            ]);
 
-        Log::info('[Webhook:Step7] Invoice marked as paid', [
+            Log::info('[Webhook:Step7] Bill marked as paid', [
+                'payment_id' => $payment->id,
+                'bill_id' => $paymentable->id,
+                'bill_status' => Bill::STATUS_PAID,
+            ]);
+
+            return;
+        }
+
+        Log::info('[Webhook:Step7] Paymentable is not an invoice or bill — skipping paid status update', [
             'payment_id' => $payment->id,
-            'invoice_id' => $paymentable->id,
-            'invoice_status' => Invoice::STATUS_PAID,
+            'paymentable_type' => get_class($paymentable),
         ]);
     }
 
@@ -507,29 +535,49 @@ class PayloadWebhookService
             return;
         }
 
-        if (! $paymentable instanceof Invoice) {
-            Log::info('[Webhook:Step7] Paymentable is not an invoice — skipping failed status update', [
+        if ($paymentable instanceof Invoice) {
+            Log::warning('[Webhook:Step7] Marking invoice as failed', [
                 'payment_id' => $payment->id,
-                'paymentable_type' => get_class($paymentable),
+                'invoice_id' => $paymentable->id,
+                'invoice_number' => $paymentable->number,
+            ]);
+
+            $paymentable->update([
+                'status' => Invoice::STATUS_FAILED,
+            ]);
+
+            Log::warning('[Webhook:Step7] Invoice marked as failed', [
+                'payment_id' => $payment->id,
+                'invoice_id' => $paymentable->id,
+                'invoice_status' => Invoice::STATUS_FAILED,
             ]);
 
             return;
         }
 
-        Log::warning('[Webhook:Step7] Marking invoice as failed', [
-            'payment_id' => $payment->id,
-            'invoice_id' => $paymentable->id,
-            'invoice_number' => $paymentable->number,
-        ]);
+        if ($paymentable instanceof Bill) {
+            Log::warning('[Webhook:Step7] Marking bill as failed', [
+                'payment_id' => $payment->id,
+                'bill_id' => $paymentable->id,
+                'bill_number' => $paymentable->number,
+            ]);
 
-        $paymentable->update([
-            'status' => Invoice::STATUS_FAILED,
-        ]);
+            $paymentable->update([
+                'status' => Bill::STATUS_FAILED,
+            ]);
 
-        Log::warning('[Webhook:Step7] Invoice marked as failed', [
+            Log::warning('[Webhook:Step7] Bill marked as failed', [
+                'payment_id' => $payment->id,
+                'bill_id' => $paymentable->id,
+                'bill_status' => Bill::STATUS_FAILED,
+            ]);
+
+            return;
+        }
+
+        Log::info('[Webhook:Step7] Paymentable is not an invoice or bill — skipping failed status update', [
             'payment_id' => $payment->id,
-            'invoice_id' => $paymentable->id,
-            'invoice_status' => Invoice::STATUS_FAILED,
+            'paymentable_type' => get_class($paymentable),
         ]);
     }
 }

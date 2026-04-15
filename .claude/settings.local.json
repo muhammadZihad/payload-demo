@@ -1,12 +1,14 @@
 {
+  "permissions": {
+    "allow": [
+      "mcp__gitnexus__query",
+      "Bash(php artisan*)",
+      "Bash(php:*)"
+    ]
+  },
   "enabledMcpjsonServers": [
     "atlassian-mcp",
     "github-mcp",
     "gitnexus"
-  ],
-  "permissions": {
-    "allow": [
-      "mcp__gitnexus__query"
-    ]
-  }
+  ]
 }
