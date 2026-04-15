@@ -12,6 +12,7 @@ use Payload\Exceptions\PayloadError;
 use Payload\PaymentMethod;
 use Payload\ProcessingAccount;
 use Payload\Transaction;
+use Payload\TransactionOperation;
 use Payload\Webhook;
 use RuntimeException;
 
@@ -64,6 +65,14 @@ class PayloadApiService
         ]);
 
         return $this->run(fn () => Transaction::create($attributes));
+    }
+
+    public function captureTransaction(string $id): array
+    {
+        return $this->run(fn () => TransactionOperation::create([
+            'type' => 'capture',
+            'transaction_id' => $id,
+        ]));
     }
 
     public function createWebhook(string $trigger, string $url): array

@@ -6,6 +6,7 @@ use App\Exceptions\PayloadApiException;
 use App\Models\Invoice;
 use App\Models\Payment;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Log;
 use Payload\PaymentMethod as PayloadPaymentMethod;
 use RuntimeException;
 
@@ -21,38 +22,85 @@ class PublicInvoicePaymentService
 
     public function pay(Invoice $invoice, array $paymentDetails): Payment
     {
+        $context = [
+            'invoice_id' => $invoice->id,
+            'invoice_number' => $invoice->number,
+            'company_id' => $invoice->company_id,
+            'total_amount' => $invoice->total_amount,
+            'payment_channel' => $paymentDetails['payment_channel'] ?? 'unknown',
+        ];
+
+        Log::info('[Payment:Step1] Starting invoice payment — validating prerequisites', $context);
+
         $invoice->loadMissing('company.processingAccount');
 
         if (! $invoice->company->processingAccount?->isVerified()) {
+            Log::warning('[Payment:Step1] BLOCKED — company processing account is not verified', $context);
             throw new RuntimeException('The company must complete and verify its Payload processing account before this invoice can be paid.');
         }
 
         if (! $invoice->isPayable()) {
+            Log::warning('[Payment:Step1] BLOCKED — invoice is not in a payable state', array_merge($context, [
+                'invoice_status' => $invoice->status,
+            ]));
             throw new RuntimeException('This invoice is not payable anymore.');
         }
 
         $recipientProcessingAccountId = $invoice->company->processingAccount?->payload_account_id;
 
         if (blank($recipientProcessingAccountId)) {
+            Log::warning('[Payment:Step1] BLOCKED — company has no live Payload processing account', $context);
             throw new RuntimeException('This company does not have a live Payload processing account yet.');
         }
 
+        Log::info('[Payment:Step1] Prerequisites passed — processing account verified', array_merge($context, [
+            'recipient_processing_account_id' => $recipientProcessingAccountId,
+        ]));
+
+        // Step 2: Calculate fees
         $feeBreakdown = $this->fees->forAmount((float) $invoice->total_amount);
         $chargeProcessingAccountId = $this->masterProcessingAccountId();
+
+        Log::info('[Payment:Step2] Fee breakdown calculated — charging master processing account', array_merge($context, [
+            'gross_amount' => $feeBreakdown->grossAmount,
+            'platform_fee' => $feeBreakdown->platformFeeAmount,
+            'payload_fee' => $feeBreakdown->payloadFeeAmount,
+            'net_to_receiver' => $feeBreakdown->netAmount,
+            'charge_processing_account_id' => $chargeProcessingAccountId,
+            'recipient_processing_account_id' => $recipientProcessingAccountId,
+        ]));
+
+        // Step 3: Submit transaction to Payload
+        Log::info('[Payment:Step3] Submitting transaction to Payload', array_merge($context, [
+            'charge_processing_account_id' => $chargeProcessingAccountId,
+            'amount' => $feeBreakdown->grossAmount,
+        ]));
 
         try {
             $transaction = $this->resolveTransaction($invoice, $paymentDetails, $chargeProcessingAccountId);
         } catch (PayloadApiException $exception) {
+            Log::error('[Payment:Step3] Payload transaction failed', array_merge($context, [
+                'error' => $this->payloadErrorMessage($exception),
+            ]));
             throw new RuntimeException($this->payloadErrorMessage($exception));
         }
 
         $resolvedChargeProcessingAccountId = (string) Arr::get($transaction, 'processing_id', $chargeProcessingAccountId);
+        $transactionStatus = (string) Arr::get($transaction, 'status', 'pending');
 
+        Log::info('[Payment:Step3] Payload transaction response received', array_merge($context, [
+            'transaction_id' => Arr::get($transaction, 'id'),
+            'transaction_status' => $transactionStatus,
+            'resolved_charge_processing_account_id' => $resolvedChargeProcessingAccountId,
+            'payload_fee' => Arr::get($transaction, 'fee'),
+        ]));
+
+        // Step 4: Persist payment record
         $payment = $invoice->payments()->create([
             'company_id' => $invoice->company_id,
             'agent_id' => $invoice->agent_id,
             'kind' => Payment::KIND_INVOICE,
-            'status' => $this->mapTransactionStatus((string) Arr::get($transaction, 'status', 'pending')),
+            'status' => $this->mapTransactionStatus($transactionStatus),
             'payment_channel' => (string) Arr::get($transaction, 'payment_method.type', $paymentDetails['payment_channel']),
             'external_id' => (string) Arr::get($transaction, 'id'),
             'gross_amount' => $feeBreakdown->grossAmount,
@@ -62,7 +110,7 @@ class PublicInvoicePaymentService
             'metadata' => [
                 'payer_email' => Arr::get($paymentDetails, 'payer_email'),
                 'account_holder_name' => $paymentDetails['account_holder_name'],
-                'payload_status' => (string) Arr::get($transaction, 'status', 'pending'),
+                'payload_status' => $transactionStatus,
                 'payload_status_reason' => Arr::get($transaction, 'status_reason'),
                 'payload_transaction' => $transaction,
                 'payment_summary' => $this->paymentSummary($transaction, $paymentDetails),
@@ -72,7 +120,24 @@ class PublicInvoicePaymentService
             'processed_at' => Arr::has($transaction, 'processed_date') ? now() : null,
         ]);
 
-        if ($payment->status === Payment::STATUS_SUCCEEDED) {
+        Log::info('[Payment:Step4] Payment record created', array_merge($context, [
+            'payment_id' => $payment->id,
+            'payment_status' => $payment->status,
+            'external_id' => $payment->external_id,
+            'gross_amount' => $payment->gross_amount,
+            'platform_fee_amount' => $payment->platform_fee_amount,
+            'payload_fee_amount' => $payment->payload_fee_amount,
+            'net_amount_to_receiver' => $payment->net_amount_to_receiver,
+        ]));
+
+        // Step 5: Post-payment actions based on status
+        if ($payment->status === Payment::STATUS_SUCCEEDED || $transactionStatus === 'authorized') {
+            Log::info('[Payment:Step5] Payment succeeded — initiating settlement transfer', array_merge($context, [
+                'payment_id' => $payment->id,
+                'net_amount_to_receiver' => $payment->net_amount_to_receiver,
+                'recipient_processing_account_id' => $recipientProcessingAccountId,
+            ]));
+
             $payment = $this->settlements->settle($payment);
 
             $invoice->update([
@@ -82,12 +147,27 @@ class PublicInvoicePaymentService
                 'net_amount' => $feeBreakdown->netAmount,
                 'paid_at' => now(),
             ]);
+
+            Log::info('[Payment:Step5] Invoice marked as paid', array_merge($context, [
+                'payment_id' => $payment->id,
+                'invoice_status' => Invoice::STATUS_PAID,
+            ]));
         } elseif ($payment->status === Payment::STATUS_FAILED) {
+            Log::warning('[Payment:Step5] Payment failed — marking invoice as failed', array_merge($context, [
+                'payment_id' => $payment->id,
+                'transaction_status_reason' => Arr::get($transaction, 'status_reason'),
+            ]));
+
             $invoice->update([
                 'status' => Invoice::STATUS_FAILED,
             ]);
 
             throw new RuntimeException($this->transactionFailureMessage($transaction));
+        } else {
+            Log::info('[Payment:Step5] Payment is pending — awaiting webhook confirmation', array_merge($context, [
+                'payment_id' => $payment->id,
+                'payment_status' => $payment->status,
+            ]));
         }
 
         return $payment;
@@ -114,7 +194,7 @@ class PublicInvoicePaymentService
                 'payment' => [
                     'amount' => (float) $invoice->total_amount,
                     'description' => "Invoice {$invoice->number}: {$invoice->title}",
-                    'processing_id' => (string) $invoice->company->processingAccount?->payload_account_id,
+                    'processing_id' => $this->masterProcessingAccountId(),
                 ],
             ],
         ]);
