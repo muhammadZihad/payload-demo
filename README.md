@@ -1,58 +1,179 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Payload Platform
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+A Laravel 13 payment platform that integrates with [Payload](https://payload.com) and [Plaid](https://plaid.com) to manage invoices, bills, and payment processing between companies and their agents.
 
-## About Laravel
+## Requirements
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- PHP 8.3+
+- Composer
+- Node.js 20+ and npm
+- SQLite (default) or MySQL/PostgreSQL
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## First-Time Setup
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+### 1. Install dependencies
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+npm install
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Or use the setup shortcut which runs both and seeds the database:
 
-## Contributing
+```bash
+composer setup
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+If you ran `composer setup`, skip to step 5.
 
-## Code of Conduct
+### 2. Configure environment
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```bash
+cp .env.example .env
+php artisan key:generate
+```
 
-## Security Vulnerabilities
+### 3. Configure Payload API credentials
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+Open `.env` and fill in your Payload API keys:
 
-## License
+```env
+PAYLOAD_MODE=demo                         # set to 'live' to use real Payload API
+PAYLOAD_ENV=sandbox                       # 'sandbox' or 'production'
+PAYLOAD_TEST_SECRET_KEY=your_test_key
+PAYLOAD_TEST_CLIENT_KEY=your_test_client_key
+PAYLOAD_LIVE_SECRET_KEY=your_live_key
+PAYLOAD_LIVE_CLIENT_KEY=your_live_client_key
+PAYLOAD_BASE_URL=https://api.payload.com
+PAYLOAD_MASTER_PROCESSING_ACCOUNT_ID=acct_xxxx   # your platform's master Payload account
+```
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+To receive webhooks locally, use a tunneling tool (e.g. ngrok) and set:
+
+```env
+PAYLOAD_WEBHOOK_URL=https://your-tunnel-url/webhooks/payload
+```
+
+For bank account payments (ACH), fill in your Plaid credentials:
+
+```env
+PLAID_ENV=sandbox
+PLAID_CLIENT_ID=your_client_id
+PLAID_SECRET=your_secret
+```
+
+### 4. Run migrations and seed
+
+```bash
+php artisan migrate --seed
+```
+
+### 5. Build frontend assets
+
+```bash
+npm run build
+```
+
+### 6. Start the development server
+
+```bash
+composer dev
+```
+
+This starts four concurrent processes:
+
+| Process | Command |
+|---------|---------|
+| HTTP server | `php artisan serve` |
+| Queue worker | `php artisan queue:listen` |
+| Log monitor | `php artisan pail` |
+| Vite dev server | `npm run dev` |
+
+The app will be available at **http://localhost:8000**.
+
+---
+
+## Logging In
+
+After seeding, three company accounts and ten agent accounts are available. All accounts use the password `password`.
+
+### Company accounts
+
+| Email | Company | Notes |
+|-------|---------|-------|
+| `company1@example.com` | Company 1 | 4 agents, 2 payment methods (Visa + bank), sample invoices and bills |
+| `company2@example.com` | Company 2 | 3 agents, 1 payment method (Mastercard) |
+| `company3@example.com` | Company 3 | 3 agents, no payment methods |
+
+### Agent accounts
+
+| Email | Assigned to |
+|-------|------------|
+| `agent1@example.com` | Company 1 |
+| `agent2@example.com` | Company 1 |
+| `agent3@example.com` | Company 1 |
+| `agent4@example.com` | Company 1 |
+| `agent5@example.com` | Company 2 |
+| `agent6@example.com` | Company 2 |
+| `agent7@example.com` | Company 2 |
+| `agent8@example.com` | Company 3 |
+| `agent9@example.com` | Company 3 |
+| `agent10@example.com` | Company 3 |
+
+**All passwords:** `password`
+
+Navigate to **http://localhost:8000/login** to sign in.
+
+After login, users are redirected to their role-specific dashboard:
+- Companies → `/company/dashboard`
+- Agents → `/agent/dashboard`
+
+---
+
+## Key Features
+
+- **Invoice management** — companies issue invoices to agents; customers pay via public payment link (card or bank account via Plaid ACH)
+- **Bill management** — companies pay bills using their saved payment methods (card or bank account on file)
+- **Payment methods** — companies store cards and bank accounts securely via Payload's hosted form
+- **Processing accounts** — agents complete Payload onboarding to receive settlement payouts
+- **Webhook handling** — Payload webhooks automatically capture authorized transactions, trigger settlement transfers, and update invoice/bill statuses
+- **Fee calculation** — configurable platform fee + Payload processing fee (2.9% + $0.30 by default)
+
+---
+
+## Payment Flow
+
+### Public invoice payment (customer → company)
+1. Company sends invoice link to customer
+2. Customer pays via card (Payload hosted form) or bank account (Plaid ACH)
+3. Payment is charged to the platform's master processing account
+4. Net amount is automatically transferred to the company's agent via settlement
+
+### Internal bill payment (company → agent, using saved payment method)
+1. Company selects a saved payment method on a bill
+2. Payment is charged to the master processing account using the stored payment method
+3. Net amount is automatically transferred to the agent's processing account via settlement
+
+---
+
+## Running Tests
+
+```bash
+composer test
+```
+
+---
+
+## Environment Variables Reference
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `PAYLOAD_MODE` | `demo` (stub) or `live` (real API) | `demo` |
+| `PAYLOAD_ENV` | `sandbox` or `production` | `sandbox` |
+| `PAYLOAD_MASTER_PROCESSING_ACCOUNT_ID` | Platform's Payload account that receives all charges | — |
+| `PAYLOAD_WEBHOOK_URL` | Public URL for Payload to POST webhook events | — |
+| `PAYLOAD_PLATFORM_FEE` | Flat platform fee per transaction (USD) | `1` |
+| `PAYLOAD_PROCESSING_FEE_RATE` | Payload's percentage fee | `0.029` |
+| `PAYLOAD_PROCESSING_FEE_FIXED` | Payload's fixed fee per transaction | `0.30` |
+| `PLAID_ENV` | `sandbox` or `production` | `sandbox` |
+| `DB_CONNECTION` | Database driver | `sqlite` |
