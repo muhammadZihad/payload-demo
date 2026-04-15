@@ -4,7 +4,7 @@ $payloadEnvironment = env('PAYLOAD_ENV', 'production');
 $isSandboxPayload = in_array($payloadEnvironment, ['sandbox', 'test'], true);
 
 return [
-    'mode' => env('PAYLOAD_MODE', 'demo'),
+    'mode' => env('PAYLOAD_MODE', 'live'),
     'environment' => $payloadEnvironment,
     'client_key' => $isSandboxPayload
         ? env('PAYLOAD_TEST_CLIENT_KEY', env('PAYLOAD_CLIENT_KEY'))

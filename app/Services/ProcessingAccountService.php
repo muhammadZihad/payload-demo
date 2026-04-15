@@ -114,11 +114,9 @@ class ProcessingAccountService
 
     private function shouldUseLocalSync(ProcessingAccount $processingAccount): bool
     {
-        return (bool) Arr::get($processingAccount->details ?? [], 'seeded')
-            || (
-                config('payload.mode') === 'demo'
-                && preg_match('/^(cmp|agt)_processing_/', (string) $processingAccount->payload_account_id) === 1
-            );
+        // Demo mode shortcut removed — all processing accounts sync via the real Payload API.
+        // Local sync is only used for seeded/fixture data.
+        return (bool) Arr::get($processingAccount->details ?? [], 'seeded');
     }
 
     private function payloadSyncErrorMessage(PayloadApiException $exception, ProcessingAccount $processingAccount): string

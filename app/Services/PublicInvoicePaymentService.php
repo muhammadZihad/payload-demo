@@ -7,14 +7,18 @@ use App\Models\Invoice;
 use App\Models\Payment;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
-use Payload\PaymentMethod as PayloadPaymentMethod;
 use RuntimeException;
+
+// PlaidService dependency removed — ACH payments now go through Payload.js secure fields,
+// which return a pl_transaction_id just like card payments.
+// use App\Services\PlaidService;
+// use Payload\PaymentMethod as PayloadPaymentMethod;
 
 class PublicInvoicePaymentService
 {
     public function __construct(
         private readonly PayloadApiService $payload,
-        private readonly PlaidService $plaid,
+        // private readonly PlaidService $plaid,  // Plaid removed — ACH uses Payload.js directly
         private readonly FeeCalculationService $fees,
         private readonly PayloadSettlementService $settlements,
     ) {
@@ -213,7 +217,9 @@ class PublicInvoicePaymentService
 
     private function resolveTransaction(Invoice $invoice, array $paymentDetails, string $processingAccountId): array
     {
-        if (($paymentDetails['payment_channel'] ?? null) === 'card' && filled($paymentDetails['pl_transaction_id'] ?? null)) {
+        // Both card and bank_account channels return a pl_transaction_id from Payload.js.
+        // If present, retrieve the already-created transaction from Payload instead of creating a new one.
+        if (filled($paymentDetails['pl_transaction_id'] ?? null)) {
             return $this->payload->getTransaction($paymentDetails['pl_transaction_id']);
         }
 
@@ -222,12 +228,16 @@ class PublicInvoicePaymentService
         );
     }
 
-    private function buildPaymentMethod(array $paymentDetails): PayloadPaymentMethod
+    private function buildPaymentMethod(array $paymentDetails): mixed
     {
+        // Plaid-based ACH path is commented out — Payload.js secure fields handle ACH directly.
+        // This method is only reached if pl_transaction_id is absent (legacy / non-Payload.js flow).
+
+        /*
         if ($paymentDetails['payment_channel'] === 'bank_account') {
             $bankAccount = $this->resolvePlaidBankAccount($paymentDetails);
 
-            return new PayloadPaymentMethod([
+            return new \Payload\PaymentMethod([
                 'type' => 'bank_account',
                 'bank_account' => [
                     'account_number' => $bankAccount['account_number'],
@@ -237,8 +247,9 @@ class PublicInvoicePaymentService
                 'account_holder' => $paymentDetails['account_holder_name'],
             ]);
         }
+        */
 
-        return new PayloadPaymentMethod([
+        return new \Payload\PaymentMethod([
             'type' => 'card',
             'card' => [
                 'card_number' => $paymentDetails['card_number'],
@@ -264,15 +275,16 @@ class PublicInvoicePaymentService
     private function paymentSummary(array $transaction, array $paymentDetails): array
     {
         $paymentMethod = Arr::get($transaction, 'payment_method', []);
+        $channel = $paymentDetails['payment_channel'] ?? 'card';
 
-        if (($paymentDetails['payment_channel'] ?? null) === 'bank_account') {
+        if ($channel === 'bank_account') {
             return [
                 'type' => 'bank_account',
-                'last_four' => Arr::get($paymentMethod, 'bank_account.last_four')
-                    ?? Arr::get($paymentDetails, 'plaid_account_mask'),
+                'last_four' => Arr::get($paymentMethod, 'bank_account.last_four'),
                 'account_type' => Arr::get($paymentMethod, 'bank_account.account_type'),
-                'institution_name' => Arr::get($paymentDetails, 'plaid_institution_name'),
-                'account_name' => Arr::get($paymentDetails, 'plaid_account_name'),
+                // Plaid-specific fields commented out:
+                // 'institution_name' => Arr::get($paymentDetails, 'plaid_institution_name'),
+                // 'account_name' => Arr::get($paymentDetails, 'plaid_account_name'),
             ];
         }
 
@@ -280,7 +292,7 @@ class PublicInvoicePaymentService
             'type' => 'card',
             'brand' => Arr::get($paymentMethod, 'card.brand'),
             'last_four' => Arr::get($paymentMethod, 'card.last_four')
-                ?? substr((string) $paymentDetails['card_number'], -4),
+                ?? substr((string) ($paymentDetails['card_number'] ?? ''), -4),
         ];
     }
 
@@ -298,36 +310,43 @@ class PublicInvoicePaymentService
             ?? 'The payment was not approved. Please review the payment details and try again.';
     }
 
-    private function resolvePlaidBankAccount(array $paymentDetails): array
-    {
-        try {
-            $exchange = $this->plaid->exchangePublicToken($paymentDetails['plaid_public_token']);
-            $auth = $this->plaid->getAuth((string) Arr::get($exchange, 'access_token'), $paymentDetails['plaid_account_id']);
-        } catch (\Throwable $exception) {
-            throw new RuntimeException('Plaid could not verify the selected bank account. Please reconnect your bank and try again.', 0, $exception);
-        }
-
-        $achAccount = collect(Arr::get($auth, 'numbers.ach', []))
-            ->firstWhere('account_id', $paymentDetails['plaid_account_id']);
-
-        if (! $achAccount) {
-            throw new RuntimeException('Plaid did not return ACH details for the selected bank account.');
-        }
-
-        $account = collect(Arr::get($auth, 'accounts', []))
-            ->firstWhere('account_id', $paymentDetails['plaid_account_id']);
-
-        return [
-            'account_number' => (string) Arr::get($achAccount, 'account'),
-            'routing_number' => (string) Arr::get($achAccount, 'routing'),
-            'account_type' => $this->mapPlaidAccountType((string) Arr::get($account, 'subtype', 'checking')),
-        ];
-    }
-
-    private function mapPlaidAccountType(string $subtype): string
-    {
-        return $subtype === 'savings' ? 'savings' : 'checking';
-    }
+    /*
+     * Plaid bank account resolution commented out.
+     * ACH now goes through Payload.js secure fields which return a pl_transaction_id directly.
+     * To re-enable Plaid: uncomment this method, restore the PlaidService dependency in the
+     * constructor, and update buildPaymentMethod() to call it for bank_account channel.
+     *
+     * private function resolvePlaidBankAccount(array $paymentDetails): array
+     * {
+     *     try {
+     *         $exchange = $this->plaid->exchangePublicToken($paymentDetails['plaid_public_token']);
+     *         $auth = $this->plaid->getAuth((string) Arr::get($exchange, 'access_token'), $paymentDetails['plaid_account_id']);
+     *     } catch (\Throwable $exception) {
+     *         throw new RuntimeException('Plaid could not verify the selected bank account. Please reconnect your bank and try again.', 0, $exception);
+     *     }
+     *
+     *     $achAccount = collect(Arr::get($auth, 'numbers.ach', []))
+     *         ->firstWhere('account_id', $paymentDetails['plaid_account_id']);
+     *
+     *     if (! $achAccount) {
+     *         throw new RuntimeException('Plaid did not return ACH details for the selected bank account.');
+     *     }
+     *
+     *     $account = collect(Arr::get($auth, 'accounts', []))
+     *         ->firstWhere('account_id', $paymentDetails['plaid_account_id']);
+     *
+     *     return [
+     *         'account_number' => (string) Arr::get($achAccount, 'account'),
+     *         'routing_number' => (string) Arr::get($achAccount, 'routing'),
+     *         'account_type' => $this->mapPlaidAccountType((string) Arr::get($account, 'subtype', 'checking')),
+     *     ];
+     * }
+     *
+     * private function mapPlaidAccountType(string $subtype): string
+     * {
+     *     return $subtype === 'savings' ? 'savings' : 'checking';
+     * }
+     */
 
     private function masterProcessingAccountId(): string
     {

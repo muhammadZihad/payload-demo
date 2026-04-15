@@ -133,7 +133,6 @@ class PaymentMethodService
                 'verification_status' => Arr::get($providerPaymentMethod, 'verification_status'),
                 'transfer_type' => Arr::get($providerPaymentMethod, 'transfer_type'),
                 'account_type' => Arr::get($providerPaymentMethod, 'bank_account.account_type'),
-                'account_class' => Arr::get($providerPaymentMethod, 'bank_account.account_class'),
                 'payload_customer_id' => Arr::get($providerPaymentMethod, 'customer_id'),
             ], fn ($value) => filled($value)),
         ];

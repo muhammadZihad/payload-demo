@@ -119,7 +119,7 @@
                         </form>
 
                         <div id="bank-account-panel" class="hidden space-y-4">
-                            <div class="rounded-3xl bg-slate-50 p-5">
+                                <div class="rounded-3xl bg-slate-50 p-5">
                                 <p class="text-sm font-medium text-slate-700">How should the bank account be added?</p>
                                 <div class="mt-3 grid gap-3">
                                     <label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
@@ -129,6 +129,8 @@
                                             <span class="block text-sm text-slate-500">Payload collects routing and account numbers securely, then starts the ACH verification flow for the saved method.</span>
                                         </span>
                                     </label>
+                                    {{-- Plaid option commented out. To re-enable, uncomment this label, the plaid form below, and the plaid JS initialization. --}}
+                                    {{--
                                     <label class="flex cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4">
                                         <input name="bank_mode" type="radio" value="plaid" class="text-slate-900 focus:ring-slate-500">
                                         <span>
@@ -136,6 +138,7 @@
                                             <span class="block text-sm text-slate-500">Linked accounts arrive already verified and can be stored immediately.</span>
                                         </span>
                                     </label>
+                                    --}}
                                 </div>
                             </div>
 
@@ -154,18 +157,11 @@
                                 <div class="grid gap-4 sm:grid-cols-2">
                                     <div>
                                         <x-input-label for="bank-manual-type" value="Account type" />
-                                        <select id="bank-manual-type" pl-input="bank_account.account_type" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-slate-500 focus:ring-slate-500">
+                                        <select id="bank-manual-type" pl-input="account_type" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-slate-500 focus:ring-slate-500">
                                             <option value="checking">Checking</option>
                                             <option value="savings">Savings</option>
                                         </select>
-                                    </div>
-                                    <div>
-                                        <x-input-label for="bank-manual-class" value="Ownership" />
-                                        <select id="bank-manual-class" pl-input="bank_account.account_class" class="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-slate-500 focus:ring-slate-500">
-                                            <option value="personal">Personal</option>
-                                            <option value="business">Business</option>
-                                        </select>
-                                    </div>
+                                    </div>  
                                 </div>
                                 <label class="flex items-center gap-3 text-sm text-slate-700">
                                     <input id="bank-manual-is-default" type="checkbox" class="rounded border-gray-300 text-slate-900 shadow-sm focus:ring-slate-500">
@@ -175,15 +171,15 @@
                                 <div class="space-y-4 rounded-3xl bg-slate-50 p-5">
                                     <div>
                                         <p class="text-sm font-medium text-slate-700">Routing number</p>
-                                        <div class="payload-secure-field mt-1" pl-input="bank_account.routing_number"></div>
+                                        <div class="payload-secure-field mt-1" pl-input="routing_number"></div>
                                     </div>
                                     <div>
                                         <p class="text-sm font-medium text-slate-700">Account number</p>
-                                        <div class="payload-secure-field mt-1" pl-input="bank_account.account_number"></div>
+                                        <div class="payload-secure-field mt-1" pl-input="account_number"></div>
                                     </div>
                                     <div>
                                         <p class="text-sm font-medium text-slate-700">Confirm account number</p>
-                                        <div class="payload-secure-field mt-1" pl-input="bank_account.account_number_confirmation"></div>
+                                        <div class="payload-secure-field mt-1" pl-input="account_number" pl-confirm-only></div>
                                     </div>
                                 </div>
 
@@ -195,6 +191,11 @@
                                     <span>Save bank account</span>
                                 </button>
                             </form>
+
+                            {{--
+                                Plaid bank form commented out.
+                                To re-enable: uncomment this form, the Plaid radio option above,
+                                and the Plaid JS initialization block in the script section below.
 
                             <form id="payload-bank-plaid-form" class="hidden space-y-4" pl-form="payment_method">
                                 <input id="payload-bank-plaid-customer-id" type="hidden" pl-input="customer_id" value="{{ $payloadCustomerId }}">
@@ -218,6 +219,7 @@
                                     <span>Connect bank with Plaid</span>
                                 </button>
                             </form>
+                            --}}
                         </div>
 
                         <form id="payment-method-store-form" method="POST" action="{{ route('company.payment-methods.store') }}" class="hidden">
@@ -536,17 +538,21 @@
                         manualBankForm.on('created', (event) => submitCreatedPaymentMethod(event, 'manual'));
                         manualBankForm.on('error', (event) => handlePayloadError(event, 'manual'));
 
-                        const plaidForm = new window.Payload.Form({
-                            form: plaidBankFormEl,
-                            preventDefaultOnSubmit: true,
-                        }).plaid(document.getElementById('payload-bank-plaid-button'));
-                        plaidForm.on('success', (event) => submitCreatedPaymentMethod(event, 'plaid'));
-                        plaidForm.on('created', (event) => submitCreatedPaymentMethod(event, 'plaid'));
-                        plaidForm.on('error', (event) => handlePayloadError(event, 'plaid'));
+                        // Plaid form initialization commented out.
+                        // To re-enable: uncomment the plaid form HTML and the Plaid radio option above.
+                        //
+                        // const plaidForm = new window.Payload.Form({
+                        //     form: plaidBankFormEl,
+                        //     preventDefaultOnSubmit: true,
+                        // }).plaid(document.getElementById('payload-bank-plaid-button'));
+                        // plaidForm.on('success', (event) => submitCreatedPaymentMethod(event, 'plaid'));
+                        // plaidForm.on('created', (event) => submitCreatedPaymentMethod(event, 'plaid'));
+                        // plaidForm.on('error', (event) => handlePayloadError(event, 'plaid'));
 
                         cardFormEl?.addEventListener('submit', () => setButtonLoading('payload-card-submit', 'Saving card...', true));
                         manualBankFormEl?.addEventListener('submit', () => setButtonLoading('payload-bank-manual-submit', 'Saving bank account...', true));
-                        document.getElementById('payload-bank-plaid-button')?.addEventListener('click', () => setButtonLoading('payload-bank-plaid-button', 'Launching Plaid...', true));
+                        // Plaid button click handler commented out:
+                        // document.getElementById('payload-bank-plaid-button')?.addEventListener('click', () => setButtonLoading('payload-bank-plaid-button', 'Launching Plaid...', true));
 
                         setFeedback('Secure payment fields are ready.', 'success');
                     } catch (error) {

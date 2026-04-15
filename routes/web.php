@@ -47,7 +47,8 @@ Route::middleware(['auth', 'actor:agent'])->prefix('agent')->name('agent.')->gro
 
 Route::get('/pay/invoices/{token}', [PublicInvoiceController::class, 'show'])->name('invoices.public.show');
 Route::get('/pay/invoices/{token}/payload/card-token', [PublicInvoiceController::class, 'payloadCardToken'])->name('invoices.public.payload.card-token');
-Route::get('/pay/invoices/{token}/plaid/link-token', [PublicInvoiceController::class, 'plaidLinkToken'])->name('invoices.public.plaid.link-token');
+// Plaid link-token route commented out — ACH payments now use Payload.js secure fields.
+// Route::get('/pay/invoices/{token}/plaid/link-token', [PublicInvoiceController::class, 'plaidLinkToken'])->name('invoices.public.plaid.link-token');
 Route::post('/pay/invoices/{token}', [PublicInvoiceController::class, 'pay'])->name('invoices.public.pay');
 Route::get('/pay/invoices/{token}/result', [PublicInvoiceController::class, 'result'])->name('invoices.public.result');
 Route::post('/webhooks/payload', PayloadWebhookController::class)->name('webhooks.payload');

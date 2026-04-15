@@ -98,7 +98,6 @@ class CompanyPaymentMethodTest extends TestCase
                 'bank_account' => [
                     'account_number' => '*****6789',
                     'account_type' => 'checking',
-                    'account_class' => 'business',
                 ],
                 'customer_id' => 'acct_customer_123',
             ]);
@@ -119,7 +118,6 @@ class CompanyPaymentMethodTest extends TestCase
         $this->assertSame('pending_verification', $paymentMethod->status);
         $this->assertSame('pending', $paymentMethod->metadata['verification_status']);
         $this->assertSame('checking', $paymentMethod->metadata['account_type']);
-        $this->assertSame('business', $paymentMethod->metadata['account_class']);
     }
 
     public function test_first_saved_payment_method_becomes_default_even_without_explicit_flag(): void

@@ -3,7 +3,7 @@
 namespace App\Providers;
 
 use App\Contracts\PayloadGateway;
-use App\Services\Payload\DemoPayloadGateway;
+use App\Services\Payload\LivePayloadGateway;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -13,7 +13,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(PayloadGateway::class, DemoPayloadGateway::class);
+        $this->app->singleton(PayloadGateway::class, LivePayloadGateway::class);
     }
 
     /**

@@ -18,14 +18,6 @@ composer install
 npm install
 ```
 
-Or use the setup shortcut which runs both and seeds the database:
-
-```bash
-composer setup
-```
-
-If you ran `composer setup`, skip to step 5.
-
 ### 2. Configure environment
 
 ```bash
@@ -65,7 +57,7 @@ PLAID_SECRET=your_secret
 ### 4. Run migrations and seed
 
 ```bash
-php artisan migrate --seed
+php artisan migrate:fresh --seed
 ```
 
 ### 5. Build frontend assets
